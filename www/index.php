@@ -1,29 +1,35 @@
 <?php
 
 $a = get_a();
-$a1 = strtolower(trim($a));
-$a2 = htmlspecialchars(rawurldecode($a));
+$a1 = strtolower(trim(rawurldecode($a)));
+$a2 = escape_html(rawurldecode($a));
 $description = 'A seemingly simple question, with at least two options provided. Inspired by L’indovinello più difficile del mondo (The Hardest Logic Puzzle Ever). Answer as many times as you want.';
 $title = 'Are you going to answer this question with “no”?';
 $url = 'https://areyougoingtoanswerthisquestionwithno.com/';
 $image = 'https://cdn.areyougoingtoanswerthisquestionwithno.com/icon-256x256.png';
 $screenshot = 'https://netplasticism.com/images/screenshot-1024x768-89.jpg';
-$config = parse_ini_file(dirname(__DIR__, is_local() ? 2 : 1) . '/config.ini');
+// An answer must not depend on database availability for its display.
+if ($a !== '') {
+    try {
+        $config = @parse_ini_file(dirname(__DIR__, is_local() ? 2 : 1) . '/config.ini');
+        if (!is_array($config) || !isset($config['database_username'], $config['database_password'])) {
+            throw new RuntimeException('Answer database configuration unavailable.');
+        }
 
-if(is_local() AND 1 === 2)
-{
-    $db = new mysqli('localhost', 'root', NULL, 'mu');
-}
-else
-{
-    $db = new mysqli('db.acjs.net', $config['database_username'], $config['database_password'], 'acjs');
-}
-
-if(!empty($a))
-{
-    $db->query('
-        INSERT INTO `answer2` (`created`, `a`, `server`)
-        VALUES (' . time() . ', \'' . $db->real_escape_string($a) . '\', \'' . $db->real_escape_string(serialize($_SERVER)) . '\');');
+        mysqli_report(MYSQLI_REPORT_ERROR | MYSQLI_REPORT_STRICT);
+        $db = new mysqli('db.acjs.net', $config['database_username'], $config['database_password'], 'acjs');
+        $db->set_charset('utf8mb4');
+        $statement = $db->prepare('INSERT INTO `answer2` (`created`, `a`, `server`) VALUES (?, ?, ?)');
+        $created = time();
+        // Keep the existing schema, but do not collect request headers, IP addresses or server state.
+        $metadata = serialize([]);
+        $statement->bind_param('iss', $created, $a, $metadata);
+        $statement->execute();
+        $statement->close();
+        $db->close();
+    } catch (Throwable $error) {
+        error_log('Answer recording unavailable.');
+    }
 }
 
 $r1 = mt_rand(16, 239);
@@ -37,7 +43,7 @@ $g2 = $g1 + 16;
 $b2 = $b1 + 16;
 
 $r = '<!doctype html>';
-$r .= '<html dir="ltr" itemscope itemtype="http://schema.org/WebPage" lang="en">';
+$r .= '<html dir="ltr" itemscope itemtype="https://schema.org/WebPage" lang="en">';
 $r .= '<head>';
 $r .= '<meta charset=utf-8>';
 $r .= '<meta name="apple-mobile-web-app-capable" content="yes">';
@@ -57,69 +63,55 @@ $r .= '<link rel="apple-touch-icon-precomposed" href="' . $image . '">';
 $r .= '<link rel="author" href="https://alexanderchristiaanjacob.com/" title="Alexander Christiaan Jacob">';
 $r .= '<link rel="canonical" href="' . $url . '">';
 $r .= '<link rel="icon" href="data:image/x-icon;base64,AAABAAEAEBAQAAEABAAoAQAAFgAAACgAAAAQAAAAIAAAAAEABAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAgICAAP///wAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIiIiIiIiIiIiIREREREREiIAAAAAAAASIgEiIiIiIBIiASIiIiIgEiIBIiIiIiASIgEiIiIiIBIiASIiIiIgEiIBIiIiIiASIgEiIiIiIBIiASIiIiIgEiIBIiIiIiASIgEREREREBIiAAAAAAAAIiIiIiIiIiIiIiIiIiIiIiIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA">';
-$r .= '<link rel="shortlink" href="http://goo.gl/tGdev">';
 $r .= '<style>';
 $r .= ':root{';
 $r .= '--c1:rgb(' . $r0 . ', ' . $g0 . ', ' . $b0 . ');';
 $r .= '--c2:rgb(' . $r2 . ', ' . $g2 . ', ' . $b2 . ');';
 $r .= '}';
-$r .= ':root{text-rendering:optimizelegibility}*,*::after,*::before{border:0;box-sizing:border-box;list-style:none;margin:0;outline:0;padding:0;text-decoration:none}a{align-items:center;color:#000;display:flex;flex:1 1 auto;height:100%;justify-content:center;padding:24px;text-shadow:.0625em .0625em 0 var(--c1)}a:hover{background:#000;color:#fff;text-shadow:.0625em .0625em var(--c2)}body{display:flex;flex-direction:column;min-height:100vh}h1{display:flex;flex:1 1 auto;flex-direction:column;font-size:120px;font-size:15vmin;font-weight:normal;line-height:.8;padding:.2em;text-align:center}html{background:#fff;font:normal 16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif}ul{display:flex;flex:1 1 auto}ul li{flex:1 1 auto;font-size:144px;font-size:12vw;font-weight:bold;line-height:1;padding:.2em;text-align:center}.active{background:#000}.active a{color:#fff;text-shadow:.0625em .0625em var(--c2)}';
-//$r .= file_get_contents('../src/css/style.css');
+$r .= ':root{text-rendering:optimizelegibility}*,*::after,*::before{border:0;box-sizing:border-box;list-style:none;margin:0;padding:0;text-decoration:none}a{align-items:center;color:#000;display:flex;flex:1 1 auto;height:100%;justify-content:center;padding:24px;padding:min(24px,4vw);text-shadow:.0625em .0625em 0 var(--c1)}a:hover{background:#000;color:#fff;text-shadow:.0625em .0625em var(--c2)}a:focus-visible{outline:2px solid currentColor;outline-offset:-4px}body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh}h1{display:flex;flex:1 1 auto;flex-direction:column;font-size:120px;font-size:15vmin;font-weight:normal;line-height:.8;padding:.2em;text-align:center}html{background:#fff;font:normal 16px/1.5 "Helvetica Neue",Helvetica,Arial,sans-serif}ul{display:flex;flex:1 1 auto}ul li{flex:1 1 auto;min-width:0;overflow-wrap:anywhere;font-size:144px;font-size:12vw;font-weight:bold;line-height:1;padding:.2em;text-align:center}.active{background:#000}.active a{color:#fff;text-shadow:.0625em .0625em var(--c2)}';
 $r .= '</style>';
-$r .= <<<HTML
-<script>
-/*<![CDATA[*/
-  var _gaq = _gaq || [];
-  _gaq.push(['_setAccount', 'UA-6227584-37']);
-  _gaq.push(['_setDomainName', 'areyougoingtoanswerthisquestionwithno.com']);
-  _gaq.push(['_trackPageview']);
-
-  (function() {
-    var ga = document.createElement('script'); ga.type = 'text/javascript'; ga.async = true;
-    ga.src = ('https:' == document.location.protocol ? 'https://ssl' : 'http://www') + '.google-analytics.com/ga.js';
-    var s = document.getElementsByTagName('script')[0]; s.parentNode.insertBefore(ga, s);
-  })();
-/*]]>*/
-</script>
-HTML;
 $r .= '</head>';
 $r .= '<body>';
-$r .= '<h1' . (empty($a) ? ' class="active"' : '') . '><a href="./">' . $title . '</a></h1>';
+$r .= '<h1' . ($a === '' ? ' class="active"' : '') . '><a href="' . answer_href('') . '"' . ($a === '' ? ' aria-current="page"' : '') . '>' . $title . '</a></h1>';
 $r .= '<ul>';
-$r .= '<li' . ($a1 === 'yes' ? ' class="active"' : '') . '><a href="yes">Yes</a></li>';
-$r .= '<li' . ($a1 === 'no' ? ' class="active"' : '') . '><a href="no">No</a></li>';
-if(!empty($a1) AND $a1 !== 'yes' AND $a1 !== 'no') $r .= '<li class="active"><a href="' . $a1 . '">' . $a2 . '</a></li>';
+$r .= '<li' . ($a1 === 'yes' ? ' class="active"' : '') . '><a href="' . answer_href('yes') . '"' . ($a1 === 'yes' ? ' aria-current="true"' : '') . '>Yes</a></li>';
+$r .= '<li' . ($a1 === 'no' ? ' class="active"' : '') . '><a href="' . answer_href('no') . '"' . ($a1 === 'no' ? ' aria-current="true"' : '') . '>No</a></li>';
+if ($a !== '' && $a1 !== 'yes' && $a1 !== 'no') $r .= '<li class="active"><a href="' . answer_href($a) . '" aria-current="true">' . $a2 . '</a></li>';
 $r .= '</ul>';
 $r .= '</body>';
 $r .= '</html>';
 
 header('Content-Type: text/html; charset=utf-8');
+header('Cache-Control: no-store');
 
 echo $r;
 
-function get_a()
+function answer_base(): string
 {
-    if(isset($_SERVER['REQUEST_URI']))
-    {
-        $a = substr($_SERVER['REQUEST_URI'], (is_local() ? 56 : 1));
-        return $a;
-    }
-
-    return FALSE;
+    $directory = trim(dirname($_SERVER['SCRIPT_NAME'] ?? '/index.php'), '/');
+    return $directory === '' || $directory === '.' ? '/' : '/' . $directory . '/';
 }
 
-function get_a2()
+function get_a(): string
 {
-    if(isset($_SERVER['REQUEST_URI']))
-    {
-        $a = substr($_SERVER['REQUEST_URI'], (is_local() ? 56 : 1));
-        return htmlspecialchars(rawurldecode($a));
-    }
-
-    return FALSE;
+    $path = explode('?', $_SERVER['REQUEST_URI'] ?? '/', 2)[0];
+    $base = answer_base();
+    return str_starts_with($path, $base) ? substr($path, strlen($base)) : '';
 }
 
-function is_local()
+function escape_html(string $value): string
 {
-    return (isset($_SERVER['SERVER_ADDR']) AND in_array($_SERVER['SERVER_ADDR'], ['127.0.0.1', '::1']));
+    return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
+}
+
+function answer_href(string $answer): string
+{
+    return escape_html(answer_base() . implode('/', array_map(static function ($part) {
+        return rawurlencode(rawurldecode($part));
+    }, explode('/', ltrim($answer, '/')))));
+}
+
+function is_local(): bool
+{
+    return isset($_SERVER['SERVER_ADDR']) && in_array($_SERVER['SERVER_ADDR'], ['127.0.0.1', '::1'], true);
 }
