@@ -12,5 +12,5 @@ function buildStyles() {
 
 exports.buildStyles = buildStyles;
 exports.watch = function () {
-    gulp.watch('./src/sass/**/*.scss', ['sass']);
+    return gulp.watch('./src/sass/**/*.scss', buildStyles);
 };
